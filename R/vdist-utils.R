@@ -1491,6 +1491,10 @@ vdist_wide_window <- function(x, limit = 1e6) {
   is.finite(span) && span > limit
 }
 
+vdist_log_labels <- function(v) {
+  ifelse(v == 0, "0", format(signif(v, 2), scientific = TRUE, trim = TRUE))
+}
+
 # x scale for a continuous density plot. Both linear and symmetric log axes
 # use bounded breaks over the visible window. The legacy `breaks` argument is
 # retained for internal callers; fixed-step preparation grids do not set ticks.
@@ -1503,13 +1507,10 @@ vdist_x_scale <- function(x, breaks = NULL, wide = NULL) {
       trans  = scales::pseudo_log_trans(),
       breaks = function(limits) {
         tr <- scales::pseudo_log_trans()
-        tr$inverse(vdist_axis_breaks(tr$transform(limits)))
+        labels <- function(b) vdist_log_labels(tr$inverse(b))
+        tr$inverse(vdist_axis_breaks(tr$transform(limits), labels = labels))
       },
-      labels = function(v) {
-        out <- ifelse(v == 0, "0",
-                      format(signif(v, 2), scientific = TRUE, trim = TRUE))
-        out
-      }
+      labels = vdist_log_labels
     ))
   }
   ggplot2::scale_x_continuous(breaks = vdist_axis_breaks(x))
@@ -1720,28 +1721,40 @@ vdist_view_margin <- function(view, cut, scale, qfun, pfun, tail = 1e-3) {
   c(lo, hi)
 }
 
-# Nice axis breaks for a linear window: target five intervals and never more
-# than seven ticks. Reserve the last 5% for the rightmost label's half-width:
-# coord_cartesian(expand = FALSE) otherwise centres a glyph on the device edge.
-# Count axes already have bar expansion and do not need that reservation.
+# Nice axis breaks for a linear window: target five intervals, fall back to
+# seven when fewer than three breaks land inside the window, and never return
+# more than seven ticks. coord_cartesian(expand = FALSE) centres the label of an
+# edge tick on the panel edge, and at 4 by 3 inches the plot margin has room for
+# half of a two-character label. Each further character needs 1% of the window
+# between the tick and the right edge. `labels` returns the drawn labels of the
+# breaks. Count axes have bar expansion and need no such room.
 vdist_axis_breaks <- function(view, scale = NULL, center = NULL, n = 5L,
-                              trim = TRUE) {
+                              trim = TRUE,
+                              labels = function(b) format(b, trim = TRUE)) {
   if (!all(is.finite(view)) || diff(view) <= 0) {
     return(ggplot2::waiver())
   }
-  upper <- view[2] - if (trim) .05 * diff(view) else 0
+  inside <- function(b) {
+    b <- b[b >= view[1] & b <= view[2]]
+    room <- .01 * pmax(nchar(labels(b)) - 2, 0) * diff(view)
+    b[!trim | b <= view[2] - room]
+  }
   if (length(scale) == 1L && is.finite(scale) && scale > 0 &&
       length(center) == 1L && is.finite(center)) {
     lo <- ceiling((view[1] - center) / scale)
     hi <- floor((view[2] - center) / scale)
     k  <- hi - lo
     if (is.finite(k) && k >= 1 && k <= 6) {
-      b <- center + seq(lo, hi) * scale
-      return(b[b <= upper])
+      b <- inside(center + seq(lo, hi) * scale)
+      if (length(b) >= 3L) {
+        return(b)
+      }
     }
   }
-  b <- pretty(view, n = n)
-  b <- b[b >= view[1] & b <= upper]
+  b <- inside(pretty(view, n = n))
+  if (length(b) < 3L) {
+    b <- inside(pretty(view, n = 7L))
+  }
   if (length(b) > 7L) b <- b[seq.int(1L, length(b), by = ceiling(length(b) / 7L))]
   b
 }
