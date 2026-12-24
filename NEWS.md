@@ -1,3 +1,9 @@
+# vistributions (development version)
+
+## Bug Fixes
+
+* `vdist_normal_plot()` and `vdist_t_plot()` show the tick at `4` as well as at `-4`. X axes no longer drop every tick in the last 5% of the window. They drop a tick near the right edge only if its label has more than two characters and could leave the plot. Chi-square plots with `df` from 175 to 181 show at least three ticks (#75).
+
 # vistributions 0.2.2
 
 ## Bug Fixes

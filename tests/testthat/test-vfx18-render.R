@@ -39,3 +39,34 @@ test_that("fx18: chi-square cap is conservative, with distinct endpoints", {
   expect_error(vistributions:::vdist_check_chisquare_df(2.001e20),
                "conservative relative-resolution limit", fixed = TRUE)
 })
+
+test_that("issue #75: symmetric edge ticks are kept and chi-square df 175-181 has >= 3 ticks", {
+  br <- function(p) {
+    b <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x$get_breaks()
+    b[!is.na(b)]
+  }
+  expect_equal(br(vdist_normal_plot(print_plot = FALSE)), c(-4, -2, 0, 2, 4))
+  expect_equal(br(vdist_t_plot(print_plot = FALSE)), c(-4, -2, 0, 2, 4))
+  expect_equal(br(vdist_chisquare_plot(180, print_plot = FALSE)), c(150, 200, 250))
+
+  for (df in c(0.1, 0.5, 1, 5, 30, 175:181, 200, 1000)) {
+    b <- br(vdist_chisquare_plot(df, print_plot = FALSE))
+    expect_gte(length(b), 3L)
+    expect_lte(length(b), 7L)
+  }
+})
+
+test_that("issue #75: long and logarithmic tick labels stay on the device", {
+  skip_on_cran()
+  skip_if_not_installed("ragg")
+  plots <- list(
+    vdist_normal_plot(1e6, 27, print_plot = FALSE),
+    vdist_normal_plot(1e6, 270, print_plot = FALSE),
+    vdist_t_perc(.999, .1, "lower", print_plot = FALSE),
+    vdist_f_prob(3e6, 1, 1, "lower", print_plot = FALSE)
+  )
+  path <- tempfile(fileext = ".png")
+  ragg::agg_png(path, width = 4, height = 3, units = "in", res = 96)
+  on.exit({ grDevices::dev.off(); unlink(path) })
+  for (p in plots) expect_lte(max(fx18_text_boxes(p)$right), 4 + 1e-6)
+})
